@@ -1,0 +1,122 @@
+# ==================== DEPENDENCIES ====================
+node_modules/
+/.pnp
+.pnp.js
+package-lock.json
+
+# ==================== TESTING ====================
+/coverage
+.nyc_output
+
+# ==================== NEXT.JS BUILD ====================
+/.next/
+/out/
+*.rsc
+next-env.d.ts
+.next/cache/
+.next/types/
+
+# ==================== PRODUCTION ====================
+/build
+/dist
+
+# ==================== MISC ====================
+.DS_Store
+*.pem
+.gitkeep
+
+# ==================== ENVIRONMENT VARIABLES ====================
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+.env.*.local
+.env.*.example
+
+# ==================== DEBUG & LOGS ====================
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+*.log
+logs/
+
+# ==================== IDE & EDITORS ====================
+.vscode/
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+.idea/
+.DS_Store
+*.sublime-project
+*.sublime-workspace
+*.swp
+*.swo
+*~
+.project
+.classpath
+.c9/
+*.launch
+.settings/
+*.sublime-workspace
+
+# ==================== OS SPECIFIC ====================
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.AppleDouble
+.LSOverride
+._*
+
+# ==================== PACKAGE MANAGERS ====================
+pnpm-lock.yaml
+yarn.lock
+.pnpm-store/
+.yarn/*
+!.yarn/releases
+!.yarn/plugins
+!.yarn/sdks
+!.yarn/versions
+
+# ==================== TURBO ====================
+.turbo
+.turbo/
+
+# ==================== CACHE ====================
+.eslintcache
+.cache/
+.turbo/
+
+# ==================== VERCEL ====================
+.vercel
+
+# ==================== TYPESCRIPT ====================
+*.tsbuildinfo
+
+# ==================== TEMPORARY FILES ====================
+*.tmp
+*.bak
+*.swp
+.tmp/
+tmp/
+
+# ==================== COVERAGE ====================
+coverage/
+.coverage
+.coverage.*
+htmlcov/
+
+# ==================== MISC PROJECT SPECIFIC ====================
+# Local environment files
+.env.local
+
+# Build artifacts
+dist/
+build/
+
+# Generated files
+.next/
+out/

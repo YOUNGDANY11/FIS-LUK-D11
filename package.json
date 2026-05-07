@@ -1,0 +1,43 @@
+{
+  "name": "physicsai",
+  "version": "1.0.0",
+  "description": "AI-powered physics learning platform",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "type-check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "react": "^18.3.0",
+    "react-dom": "^18.3.0",
+    "next": "^15.0.0",
+    "@supabase/supabase-js": "^2.43.0",
+    "@supabase/auth-helpers-nextjs": "^0.8.7",
+    "class-variance-authority": "^0.7.0",
+    "clsx": "^2.0.0",
+    "framer-motion": "^11.0.3",
+    "lucide-react": "^0.379.0",
+    "matter-js": "^0.19.0",
+    "axios": "^1.6.7",
+    "zustand": "^4.4.7",
+    "date-fns": "^3.0.0",
+    "tailwind-merge": "^2.2.2",
+    "tailwindcss-animate": "^1.0.7",
+    "zod": "^3.22.4"
+  },
+  "devDependencies": {
+    "@types/react": "^18.2.0",
+    "@types/react-dom": "^18.2.0",
+    "@types/node": "^20.0.0",
+    "@types/matter-js": "^0.19.5",
+    "typescript": "^5.3.3",
+    "autoprefixer": "^10.4.16",
+    "postcss": "^8.4.31",
+    "tailwindcss": "^3.3.6",
+    "eslint": "^8.54.0",
+    "eslint-config-next": "^15.0.0"
+  }
+}
