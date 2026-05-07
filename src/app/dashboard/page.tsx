@@ -60,7 +60,7 @@ export default function DashboardPage() {
       <div className="glass-dark border-b border-border sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between">
           <Link href="/" className="font-bold text-lg text-gradient">
-            PhysicsAI
+            FIS-LUK-D11
           </Link>
 
           <div className="flex items-center gap-4">
@@ -80,7 +80,7 @@ export default function DashboardPage() {
           <h1 className="text-4xl font-bold mb-2">
             Bienvenido, <span className="text-gradient">{user.full_name || 'Estudiante'}</span>
           </h1>
-          <p className="text-muted-foreground">Aquí está tu progreso en PhysicsAI</p>
+          <p className="text-muted-foreground">Aquí está tu progreso en FIS-LUK-D11</p>
         </div>
 
         {/* Stats Grid */}

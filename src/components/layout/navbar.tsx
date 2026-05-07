@@ -16,7 +16,7 @@ export default function Navbar() {
         <div className="flex items-center justify-between h-16">
           {/* Logo */}
           <Link href="/" className="font-bold text-2xl text-gradient">
-            PhysicsAI
+            FIS-LUK-D11
           </Link>
 
           {/* Desktop Menu */}

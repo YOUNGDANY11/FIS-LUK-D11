@@ -65,7 +65,7 @@ export default function SignUpPage() {
       <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-950 to-black pt-24 px-4 flex items-center justify-center">
         <div className="w-full max-w-md">
           <div className="glass-dark p-8 rounded-xl">
-            <h1 className="text-3xl font-bold mb-2 text-gradient">PhysicsAI</h1>
+            <h1 className="text-3xl font-bold mb-2 text-gradient">FIS-LUK-D11</h1>
             <p className="text-muted-foreground mb-8">Crea tu cuenta para comenzar</p>
 
             {/* Display errors */}

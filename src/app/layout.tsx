@@ -6,17 +6,17 @@ import Providers from '@/components/providers';
 const inter = Inter({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
-  title: 'PhysicsAI - Aprende Física con Inteligencia Artificial',
+  title: 'FIS-LUK-D11 - Aprende Física con Inteligencia Artificial',
   description: 'Plataforma educativa de física impulsada por inteligencia artificial conversacional y aprendizaje adaptativo',
   keywords: ['física', 'educación', 'IA', 'tutor', 'aprendizaje adaptativo'],
   viewport: 'width=device-width, initial-scale=1',
-  authors: [{ name: 'PhysicsAI Team' }],
+  authors: [{ name: 'FIS-LUK-D11 Team' }],
   openGraph: {
     type: 'website',
     locale: 'es_ES',
     url: process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000',
-    siteName: 'PhysicsAI',
-    title: 'PhysicsAI - Aprende Física con Inteligencia Artificial',
+    siteName: 'FIS-LUK-D11',
+    title: 'FIS-LUK-D11 - Aprende Física con Inteligencia Artificial',
     description: 'Plataforma educativa de física impulsada por inteligencia artificial conversacional y aprendizaje adaptativo',
   },
 };

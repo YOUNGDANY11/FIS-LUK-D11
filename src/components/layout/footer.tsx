@@ -10,7 +10,7 @@ export default function Footer() {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8 mb-8">
           {/* About */}
           <div>
-            <h3 className="font-bold text-lg text-gradient mb-4">PhysicsAI</h3>
+            <h3 className="font-bold text-lg text-gradient mb-4">FIS-LUK-D11</h3>
             <p className="text-muted-foreground text-sm">
               Aprende física con inteligencia artificial. Una plataforma educativa moderna, gratuita y escalable.
             </p>
@@ -87,7 +87,7 @@ export default function Footer() {
         <div className="border-t border-border pt-8">
           <div className="flex flex-col md:flex-row justify-between items-center">
             <p className="text-muted-foreground text-sm">
-              © {currentYear} PhysicsAI. Todos los derechos reservados.
+              © {currentYear} FIS-LUK-D11. Todos los derechos reservados.
             </p>
             <div className="flex gap-4 mt-4 md:mt-0">
               <a href="https://github.com" className="p-2 hover:bg-primary/10 rounded-lg transition">

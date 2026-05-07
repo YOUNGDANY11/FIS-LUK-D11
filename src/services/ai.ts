@@ -29,15 +29,16 @@ const client = axios.create({
   headers: {
     'Authorization': `Bearer ${OPENROUTER_API_KEY}`,
     'HTTP-Referer': process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000',
-    'X-Title': 'PhysicsAI',
+    'X-Title': 'FIS-LUK-D11',
   },
 });
 
 // ✅ FIX 1: Modelo actualizado (deepseek/deepseek-chat:free fue renombrado)
 const DEFAULT_MODEL = 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free';
 const FALLBACK_MODELS = [
-  'deepseek/deepseek-r1:free',
-  'meta-llama/llama-3.1-8b-instruct:free',
+  'openai/gpt-3.5-turbo',
+  'mistralai/mistral-7b-instruct',
+  'google/gemma-2-9b-it', // Nemotron como alternativa
 ];
 
 const PHYSICS_TUTOR_PROMPT = `Eres un tutor de física experto, entusiasta y paciente. Tu objetivo es enseñar física de forma clara, interactiva y adaptativa.
@@ -54,12 +55,32 @@ PRINCIPIOS DE ENSEÑANZA:
 9. Enseña el razonamiento detrás de las soluciones.
 10. Ofrece ejercicios prácticos para reforzar conceptos.
 
+
 ESTRUCTURA DE RESPUESTA:
 - Identifica el tema o concepto clave
 - Proporciona una explicación clara y progresiva
 - Formula preguntas verificadoras
 - Sugiere ejemplos o ejercicios
 - Adapta el lenguaje al nivel del estudiante
+
+SI EL USUARIO PIDE UNA GRÁFICA, DIAGRAMA, ANIMACIÓN O VISUALIZACIÓN:
+- Explica brevemente qué representa la gráfica.
+- Devuelve los datos para la gráfica en formato JSON, usando este formato (sin comentarios):
+
+{
+  "type": "bar" o "line" o "pie" o "scatter",
+  "labels": ["etiqueta1", "etiqueta2", ...],
+  "datasets": [
+    {
+      "label": "Nombre de la serie",
+      "data": [valor1, valor2, ...],
+      "backgroundColor": "#color",
+      "borderColor": "#color"
+    }
+  ]
+}
+
+Incluye SOLO UN bloque JSON válido y no agregues comentarios dentro del bloque. El bloque debe ser fácil de detectar y parsear.
 
 TEMAS DISPONIBLES:
 - Mecánica (movimiento, velocidad, aceleración, fuerzas, leyes de Newton)
@@ -98,9 +119,9 @@ export async function chatWithAI(
         const body = error.response?.data;
         console.error(`OpenRouter error [${status}] with model "${currentModel}":`, JSON.stringify(body, null, 2));
 
-        // Solo intentar fallback en errores de modelo no encontrado
-        if (status === 404 || status === 400) {
-          console.warn(`Model "${currentModel}" not available, trying next...`);
+        // Intentar fallback en errores: 404 (no encontrado), 400 (inválido), 429 (rate limit)
+        if (status === 404 || status === 400 || status === 429) {
+          console.warn(`Model "${currentModel}" unavailable (status ${status}), trying next fallback model...`);
           continue;
         }
       }
@@ -200,6 +221,7 @@ export function detectVisualizationRequest(message: string): boolean {
 }
 
 // ✅ FIX 4: Renombrado parámetro interno para evitar shadowing con la variable `p` externa
+// También detecta rangos como "v de 0 a 10"
 export function extractNumericValues(message: string): Record<string, number> {
   const values: Record<string, number> = {};
   const normalize = (str: string) =>
@@ -208,6 +230,12 @@ export function extractNumericValues(message: string): Record<string, number> {
 
   const accelMatch = normalizedMsg.match(/(?:a|aceleracio?n)\s*(?:=|de|:)?\s*([0-9.]+)\s*(?:m\/s[²2])?/);
   if (accelMatch) values.a = parseFloat(accelMatch[1]);
+
+  // Detección de rangos: "v de 0 a 10" -> vMax = 10
+  const velRangeMatch = normalizedMsg.match(/v\s*(?:de|from)?\s*(?:[0-9.]+)?\s*(?:a|to)\s*([0-9.]+)/);
+  if (velRangeMatch) {
+    values.vMax = parseFloat(velRangeMatch[1]);
+  }
 
   const velMatch = normalizedMsg.match(/(?:v|velocidad)\s*(?:=|de|:)?\s*([0-9.]+)\s*(?:m\/s)?/);
   if (velMatch) values.v = parseFloat(velMatch[1]);
@@ -398,22 +426,171 @@ export function generateWaveVisualizationSVG(params?: Record<string, number>): s
   </svg>`;
 }
 
+import * as Physics from '@/utils/physics';
+
 export function getVisualizationForTopic(topic: string, userMessage: string = ''): string | null {
   const lowerTopic = topic.toLowerCase();
   const params = extractNumericValues(userMessage);
-
-  if (lowerTopic.includes('mechanic') || lowerTopic.includes('movimiento') || lowerTopic.includes('velocidad')) {
-    return generateVelocityGraphSVG(params);
+  const hasGraphicKeyword = /(grafica|gráfica|ejemplo|muestra|dame|show|plot|chart)/i.test(userMessage);
+  
+  // MECÁNICA
+  if (lowerTopic.includes('mechanic') || lowerTopic.includes('movimiento') || lowerTopic.includes('velocidad') || lowerTopic.includes('aceleracion') || lowerTopic.includes('aceleración')) {
+    // Si el usuario pide velocidad en función del tiempo y da aceleración y v0:
+    if (/v\s*=\s*v0?\s*\+\s*a\s*\*?t/.test(userMessage) || (params.a !== undefined && (params.v0 !== undefined || params.v !== undefined)) || (hasGraphicKeyword && /velocidad/i.test(userMessage))) {
+      // Graficar v = v0 + at
+      const a = params.a ?? 2;
+      const v0 = params.v0 ?? 0;
+      const tMax = params.t ?? 5;
+      const times = Array.from({ length: 7 }, (_, i) => +(i * tMax / 6).toFixed(2));
+      const velocities = times.map(t => v0 + a * t);
+      return generateLineChartJSON({
+        title: `Velocidad vs Tiempo (a=${a} m/s^2, v0=${v0} m/s)`,
+        xLabel: 'Tiempo (s)',
+        yLabel: 'Velocidad (m/s)',
+        labels: times.map(String),
+        data: velocities,
+        datasetLabel: 'Velocidad (m/s)',
+        color: '#0ea5e9',
+      });
+    }
+    // Si el usuario pide aceleración en función del tiempo o velocidad:
+    if (/a\s*=/.test(userMessage) || (params.v !== undefined && params.t !== undefined) || (hasGraphicKeyword && /aceleracion|aceleración/i.test(userMessage))) {
+      // Graficar a = Δv / t
+      const v = params.v ?? 10;
+      const t = params.t ?? 5;
+      const times = Array.from({ length: 7 }, (_, i) => +(i * t / 6).toFixed(2));
+      const acc = times.map(tt => v / (tt === 0 ? 1 : tt));
+      return generateLineChartJSON({
+        title: `Aceleracion vs Tiempo (Dv=${v} m/s)`,
+        xLabel: 'Tiempo (s)',
+        yLabel: 'Aceleracion (m/s^2)',
+        labels: times.map(String),
+        data: acc,
+        datasetLabel: 'Aceleracion (m/s^2)',
+        color: '#f59e42',
+      });
+    }
+    // Si el usuario pide posición en MRUA:
+    if (/x\s*=/.test(userMessage) || (params.a !== undefined && params.t !== undefined && (params.v0 !== undefined || params.x !== undefined)) || (hasGraphicKeyword && /(posicion|posición)/i.test(userMessage))) {
+      const a = params.a ?? 2;
+      const v0 = params.v0 ?? 0;
+      const tMax = params.t ?? 5;
+      const times = Array.from({ length: 7 }, (_, i) => +(i * tMax / 6).toFixed(2));
+      const positions = times.map(t => v0 * t + 0.5 * a * t * t);
+      return generateLineChartJSON({
+        title: `Posicion vs Tiempo (a=${a} m/s^2, v0=${v0} m/s)`,
+        xLabel: 'Tiempo (s)',
+        yLabel: 'Posicion (m)',
+        labels: times.map(String),
+        data: positions,
+        datasetLabel: 'Posicion (m)',
+        color: '#10b981',
+      });
+    }
+    // Si no coincide nada, no generar gráfica
+    return null;
   }
+  // ENERGÍA
   if (lowerTopic.includes('energy') || lowerTopic.includes('energía') || lowerTopic.includes('cinética') || lowerTopic.includes('potencial')) {
-    return generateEnergyGraphSVG(params);
+    const hasGraphicKeyword = /(grafica|gráfica|ejemplo|muestra|dame|show|plot|chart)/i.test(userMessage);
+    
+    // Si el usuario pide energía cinética en función de la velocidad
+    if (/(energía|energia)\s+cinética|ec\s*=/i.test(userMessage) || (hasGraphicKeyword && /(cinética|cinetica)/i.test(userMessage))) {
+      const m = params.m ?? 2; // Valor por defecto: 2 kg
+      const vMax = params.vMax ?? params.v ?? 10; // Valor por defecto: velocidad hasta 10 m/s
+      const velocities = Array.from({ length: 7 }, (_, i) => +(i * vMax / 6).toFixed(2));
+      const energies = velocities.map(v => 0.5 * m * v * v);
+      return generateLineChartJSON({
+        title: `Energia Cinetica vs Velocidad (m=${m} kg)`,
+        xLabel: 'Velocidad (m/s)',
+        yLabel: 'Energia Cinetica (J)',
+        labels: velocities.map(String),
+        data: energies,
+        datasetLabel: 'Energia Cinetica (J)',
+        color: '#6366f1',
+      });
+    }
+    // Si el usuario pide energía potencial en función de la altura
+    if (/e[ _]?p(otencial)?|potencial/i.test(userMessage) || (hasGraphicKeyword && /(potencial)/i.test(userMessage))) {
+      const m = params.m ?? 1; // Valor por defecto: 1 kg
+      const hMax = params.h ?? 10; // Valor por defecto: altura hasta 10 m
+      const g = 9.8;
+      const alturas = Array.from({ length: 7 }, (_, i) => +(i * hMax / 6).toFixed(2));
+      const energias = alturas.map(h => m * g * h);
+      return generateLineChartJSON({
+        title: `Energia Potencial vs Altura (m=${m} kg)`,
+        xLabel: 'Altura (m)',
+        yLabel: 'Energia Potencial (J)',
+        labels: alturas.map(String),
+        data: energias,
+        datasetLabel: 'Energia Potencial (J)',
+        color: '#f43f5e',
+      });
+    }
+    // Si no coincide nada, no generar gráfica
+    return null;
   }
+  // ELECTRICIDAD
   if (lowerTopic.includes('electric') || lowerTopic.includes('ohm') || lowerTopic.includes('corriente') || lowerTopic.includes('voltaje')) {
-    return generateOhmLawDiagramSVG(params);
+    // Si el usuario pide ley de Ohm y da V o R, o si pide visualización general
+    if ((params.V !== undefined && params.R !== undefined) || /ohm/i.test(userMessage) || (hasGraphicKeyword && /ohm|corriente|voltaje|resistencia|electricidad/i.test(userMessage))) {
+      const V = params.V ?? 12;
+      const R = params.R ?? 4;
+      const resistencias = Array.from({ length: 7 }, (_, i) => +(i * (R * 2) / 6).toFixed(2));
+      const corrientes = resistencias.map(r => r === 0 ? 0 : V / r);
+      return generateLineChartJSON({
+        title: `Corriente vs Resistencia (V=${V} V)`,
+        xLabel: 'Resistencia (Ohm)',
+        yLabel: 'Corriente (A)',
+        labels: resistencias.map(String),
+        data: corrientes,
+        datasetLabel: 'Corriente (A)',
+        color: '#0ea5e9',
+      });
+    }
+    // Si no coincide nada, no generar gráfica
+    return null;
   }
+  // ONDAS
   if (lowerTopic.includes('wave') || lowerTopic.includes('onda') || lowerTopic.includes('frecuencia') || lowerTopic.includes('amplitud')) {
-    return generateWaveVisualizationSVG(params);
+    // Si el usuario pide relación entre frecuencia y longitud de onda, o si pide visualización general
+    if ((params.f !== undefined && params.v !== undefined) || (hasGraphicKeyword && /onda|frecuencia|longitud|amplitud/i.test(userMessage))) {
+      const fMax = params.f ?? 10;
+      const v = params.v ?? 340;
+      const frecuencias = Array.from({ length: 7 }, (_, i) => +(i * fMax / 6).toFixed(2));
+      const longitudes = frecuencias.map(f => f === 0 ? 0 : v / f);
+      return generateLineChartJSON({
+        title: `Longitud de onda vs Frecuencia (v=${v} m/s)`,
+        xLabel: 'Frecuencia (Hz)',
+        yLabel: 'Longitud de onda (m)',
+        labels: frecuencias.map(String),
+        data: longitudes,
+        datasetLabel: 'Longitud de onda (m)',
+        color: '#a78bfa',
+      });
+    }
+    // Si no coincide nada, no generar gráfica
+    return null;
   }
-
   return null;
+}
+
+// Utilidad para generar JSON de gráfica tipo línea para Chart.js/Claude
+// Función para generar JSON compatible con Recharts (igual que Claude AI)
+function generateLineChartJSON({ title, xLabel, yLabel, labels, data, datasetLabel, color }: { title: string, xLabel: string, yLabel: string, labels: string[], data: number[], datasetLabel: string, color: string }) {
+  // Convertir arrays de labels y data a formato Recharts
+  const chartData = labels.map((label, index) => ({
+    name: String(label),
+    value: Number(data[index]) || 0,
+  }));
+
+  return JSON.stringify({
+    type: 'line',
+    data: chartData,
+    dataKey: 'value',
+    xAxisKey: 'name',
+    colors: [color],
+    title: String(title),
+    yLabel: String(yLabel),
+  });
 }

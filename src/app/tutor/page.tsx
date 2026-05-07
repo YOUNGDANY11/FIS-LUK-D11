@@ -15,6 +15,7 @@ interface Message {
   role: 'user' | 'assistant';
   content: string;
   visualization?: string;
+  chartData?: any;
   timestamp: Date;
 }
 
@@ -94,11 +95,13 @@ export default function TutorPage() {
         visualizationLength: data.visualization?.length || 0,
       });
 
+
       const assistantMessage: Message = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
         content: data.message,
         visualization: data.visualization,
+        chartData: data.chartData,
         timestamp: new Date(),
       };
 
@@ -162,7 +165,7 @@ export default function TutorPage() {
       >
         <div className="p-4 border-b border-border">
           <Link href="/" className="font-bold text-lg text-gradient">
-            PhysicsAI
+            FIS-LUK-D11
           </Link>
         </div>
 
@@ -273,9 +276,9 @@ export default function TutorPage() {
                   <p className="text-sm whitespace-pre-wrap">{message.content}</p>
                 </div>
               </div>
-              {message.visualization && (
+              {(message.visualization || message.chartData) && (
                 <div className="flex justify-start mt-4">
-                  <Visualization svgCode={message.visualization} />
+                  <Visualization svgCode={message.visualization} chartData={message.chartData} />
                 </div>
               )}
             </div>
