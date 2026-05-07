@@ -33,7 +33,13 @@ const client = axios.create({
   },
 });
 
-// Physics tutor system prompt
+// ✅ FIX 1: Modelo actualizado (deepseek/deepseek-chat:free fue renombrado)
+const DEFAULT_MODEL = 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free';
+const FALLBACK_MODELS = [
+  'deepseek/deepseek-r1:free',
+  'meta-llama/llama-3.1-8b-instruct:free',
+];
+
 const PHYSICS_TUTOR_PROMPT = `Eres un tutor de física experto, entusiasta y paciente. Tu objetivo es enseñar física de forma clara, interactiva y adaptativa.
 
 PRINCIPIOS DE ENSEÑANZA:
@@ -63,30 +69,46 @@ TEMAS DISPONIBLES:
 
 Responde siempre en español, de forma educativa y motivadora.`;
 
+// ✅ FIX 2: Error handling que loguea el body real de OpenRouter y soporta fallback
 export async function chatWithAI(
   messages: AIMessage[],
-  model: string = 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free'
+  model: string = DEFAULT_MODEL
 ): Promise<string> {
-  try {
-    const response = await client.post<AIResponse>('/chat/completions', {
-      model,
-      messages: [
-        {
-          role: 'system',
-          content: PHYSICS_TUTOR_PROMPT,
-        },
-        ...messages,
-      ],
-      temperature: 0.7,
-      max_tokens: 2000,
-      top_p: 0.9,
-    });
+  const modelsToTry = [model, ...FALLBACK_MODELS.filter(m => m !== model)];
 
-    return response.data.choices[0].message.content;
-  } catch (error) {
-    console.error('Error calling OpenRouter API:', error);
-    throw new Error('Failed to get AI response');
+  for (const currentModel of modelsToTry) {
+    try {
+      const response = await client.post<AIResponse>('/chat/completions', {
+        model: currentModel,
+        messages: [
+          { role: 'system', content: PHYSICS_TUTOR_PROMPT },
+          ...messages,
+        ],
+        temperature: 0.7,
+        max_tokens: 2000,
+        top_p: 0.9,
+      });
+
+      return response.data.choices[0].message.content;
+
+    } catch (error) {
+      if (axios.isAxiosError(error)) {
+        // ✅ FIX 3: Loguear el body real para ver el mensaje de OpenRouter
+        const status = error.response?.status;
+        const body = error.response?.data;
+        console.error(`OpenRouter error [${status}] with model "${currentModel}":`, JSON.stringify(body, null, 2));
+
+        // Solo intentar fallback en errores de modelo no encontrado
+        if (status === 404 || status === 400) {
+          console.warn(`Model "${currentModel}" not available, trying next...`);
+          continue;
+        }
+      }
+      throw new Error('Failed to get AI response');
+    }
   }
+
+  throw new Error('All models failed. Check your API key and model availability at openrouter.ai/models');
 }
 
 export async function generateQuiz(
@@ -94,7 +116,7 @@ export async function generateQuiz(
   level: string,
   count: number = 5
 ): Promise<string> {
-  const prompt = `Generate ${count} physics quiz questions about "${topic}" at ${level} level. 
+  const prompt = `Generate ${count} physics quiz questions about "${topic}" at ${level} level.
   
   Format each question as JSON:
   {
@@ -105,14 +127,7 @@ export async function generateQuiz(
     "explanation": "Why this is correct"
   }`;
 
-  const messages: AIMessage[] = [
-    {
-      role: 'user',
-      content: prompt,
-    },
-  ];
-
-  return chatWithAI(messages);
+  return chatWithAI([{ role: 'user', content: prompt }]);
 }
 
 export async function detectStudentLevel(
@@ -124,14 +139,7 @@ export async function detectStudentLevel(
   
   Respond with ONLY one word: "beginner", "intermediate", or "advanced"`;
 
-  const messages: AIMessage[] = [
-    {
-      role: 'user',
-      content: prompt,
-    },
-  ];
-
-  const response = await chatWithAI(messages);
+  const response = await chatWithAI([{ role: 'user', content: prompt }]);
   const level = response.toLowerCase().trim();
 
   if (level.includes('advanced')) return 'advanced';
@@ -153,14 +161,7 @@ export async function analyzeStudentError(
   
   Sé educado, paciente y motivador.`;
 
-  const messages: AIMessage[] = [
-    {
-      role: 'user',
-      content: prompt,
-    },
-  ];
-
-  return chatWithAI(messages);
+  return chatWithAI([{ role: 'user', content: prompt }]);
 }
 
 export async function explainStepByStep(
@@ -179,55 +180,56 @@ export async function explainStepByStep(
   
   Enseña, no solo resuelvas.`;
 
-  const messages: AIMessage[] = [
-    {
-      role: 'user',
-      content: prompt,
-    },
-  ];
-
-  return chatWithAI(messages);
+  return chatWithAI([{ role: 'user', content: prompt }]);
 }
 
 // ==================== VISUALIZATION FUNCTIONS ====================
 
 export function detectVisualizationRequest(message: string): boolean {
-  const normalize = (str: string) => str.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const normalize = (str: string) =>
+    str.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
   const normalizedMessage = normalize(message);
-  
-  const keywords = ['grafica', 'graficas', 'grafico', 'graficos', 'animacion', 'animaciones', 'diagrama', 'diagramas', 'visualizacion', 'visualizaciones', 'dibujar', 'dibuja', 'mostrar', 'muestra', 'ilustrar', 'ilustra', 'esquema', 'esquemas', 'chart', 'charts', 'graph', 'graphs', 'plot', 'animation', 'visual', 'diagram'];
-  return keywords.some(keyword => normalizedMessage.includes(keyword));
+  const keywords = [
+    'grafica','graficas','grafico','graficos','animacion','animaciones',
+    'diagrama','diagramas','visualizacion','visualizaciones','dibujar','dibuja',
+    'mostrar','muestra','ilustrar','ilustra','esquema','esquemas',
+    'chart','charts','graph','graphs','plot','animation','visual','diagram',
+  ];
+  return keywords.some(kw => normalizedMessage.includes(kw));
 }
 
+// ✅ FIX 4: Renombrado parámetro interno para evitar shadowing con la variable `p` externa
 export function extractNumericValues(message: string): Record<string, number> {
   const values: Record<string, number> = {};
-  const normalize = (str: string) => str.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const normalize = (str: string) =>
+    str.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const normalizedMsg = normalize(message);
-  
+
   const accelMatch = normalizedMsg.match(/(?:a|aceleracio?n)\s*(?:=|de|:)?\s*([0-9.]+)\s*(?:m\/s[²2])?/);
   if (accelMatch) values.a = parseFloat(accelMatch[1]);
-  
+
   const velMatch = normalizedMsg.match(/(?:v|velocidad)\s*(?:=|de|:)?\s*([0-9.]+)\s*(?:m\/s)?/);
   if (velMatch) values.v = parseFloat(velMatch[1]);
-  
+
   const timeMatch = normalizedMsg.match(/(?:t|tiempo)\s*(?:=|de|:)?\s*([0-9.]+)\s*(?:s(?:egundo)?)?/);
   if (timeMatch) values.t = parseFloat(timeMatch[1]);
-  
+
   const resistMatch = normalizedMsg.match(/(?:r|resistencia)\s*(?:=|de|:)?\s*([0-9.]+)\s*(?:ohmio?s?|ω)?/i);
   if (resistMatch) values.R = parseFloat(resistMatch[1]);
-  
+
   const voltMatch = normalizedMsg.match(/(?:voltaje|voltios?|v)\s*(?:=|de|:)?\s*([0-9.]+)\s*(?:v|voltios?)?/i);
   if (voltMatch) values.V = parseFloat(voltMatch[1]);
-  
+
   const freqMatch = normalizedMsg.match(/(?:f|frecuencia)\s*(?:=|de|:)?\s*([0-9.]+)\s*(?:hz|hertz)?/i);
   if (freqMatch) values.f = parseFloat(freqMatch[1]);
-  
+
   const heightMatch = normalizedMsg.match(/(?:h|altura|distancia)\s*(?:=|de|:)?\s*([0-9.]+)\s*(?:m)?/i);
   if (heightMatch) values.h = parseFloat(heightMatch[1]);
-  
+
   const massMatch = normalizedMsg.match(/(?:m|masa)\s*(?:=|de|:)?\s*([0-9.]+)\s*(?:kg)?/i);
   if (massMatch) values.m = parseFloat(massMatch[1]);
-  
+
   return values;
 }
 
@@ -237,23 +239,25 @@ export function generateVelocityGraphSVG(params?: Record<string, number>): strin
   const v0 = p.v0 !== undefined ? p.v0 : 0;
   const tMax = p.t !== undefined ? p.t : Math.random() * 4 + 2;
   const m = p.m !== undefined ? p.m : 2;
-  
+
   const times = [0, tMax * 0.2, tMax * 0.4, tMax * 0.6, tMax * 0.8, tMax];
   const velocities = times.map(t => v0 + a * t);
   const vMax = Math.max(...velocities);
   const xScale = 370 / tMax;
   const yScale = 300 / (vMax * 1.1);
-  
-  const points = times.map((t, i) => ({x: 80 + t * xScale, y: 380 - velocities[i] * yScale}));
-  const polylinePoints = points.map(p => `${p.x},${p.y}`).join(' ');
-  
+
+  const points = times.map((t, i) => ({ x: 80 + t * xScale, y: 380 - velocities[i] * yScale }));
+  const polylinePoints = points.map(pt => `${pt.x},${pt.y}`).join(' ');
+
   const vFinal = v0 + a * tMax;
   const xFinal = v0 * tMax + 0.5 * a * tMax * tMax;
   const ecFinal = 0.5 * m * vFinal * vFinal;
-  
-  const yLabelValues = Array.from({length: 7}, (_, i) => (i * vMax * 1.1 / 6).toFixed(1));
-  const yLabels = yLabelValues.map((val, i) => `<text x="65" y="${385 - i * 50}" text-anchor="end" font-size="12" fill="#475569">${val}</text>`).join('');
-  
+
+  const yLabelValues = Array.from({ length: 7 }, (_, i) => (i * vMax * 1.1 / 6).toFixed(1));
+  const yLabels = yLabelValues
+    .map((val, i) => `<text x="65" y="${385 - i * 50}" text-anchor="end" font-size="12" fill="#475569">${val}</text>`)
+    .join('');
+
   return `<svg width="700" height="500" viewBox="0 0 700 500" xmlns="http://www.w3.org/2000/svg">
     <defs>
       <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -268,10 +272,10 @@ export function generateVelocityGraphSVG(params?: Record<string, number>): strin
     <line x1="80" y1="380" x2="80" y2="50" stroke="#0f172a" stroke-width="2.5"/>
     <text x="410" y="415" font-size="14" fill="#334155" font-weight="500">t (s)</text>
     <text x="35" y="60" font-size="14" fill="#334155" font-weight="500">v (m/s)</text>
-    ${Array.from({length: 6}, (_, i) => `<text x="${80 + i * 70}" y="405" text-anchor="middle" font-size="12" fill="#475569">${(i * tMax / 5).toFixed(1)}</text>`).join('')}
+    ${Array.from({ length: 6 }, (_, i) => `<text x="${80 + i * 70}" y="405" text-anchor="middle" font-size="12" fill="#475569">${(i * tMax / 5).toFixed(1)}</text>`).join('')}
     ${yLabels}
     <polyline points="${polylinePoints}" stroke="#0ea5e9" stroke-width="3" fill="none" stroke-linecap="round" filter="url(#shadow)"/>
-    ${points.map(p => `<circle cx="${p.x}" cy="${p.y}" r="4" fill="#0ea5e9"/>`).join('')}
+    ${points.map(pt => `<circle cx="${pt.x}" cy="${pt.y}" r="4" fill="#0ea5e9"/>`).join('')}
     <rect x="480" y="60" width="200" height="320" fill="white" stroke="#cbd5e1" stroke-width="1.5" rx="8" filter="url(#shadow)"/>
     <text x="580" y="90" text-anchor="middle" font-size="14" font-weight="bold" fill="#1e293b">CÁLCULOS</text>
     <text x="490" y="125" font-size="12" fill="#334155" font-weight="500">Parámetros:</text>
@@ -295,8 +299,8 @@ export function generateEnergyGraphSVG(params?: Record<string, number>): string 
   const h = p.h !== undefined ? p.h : 10;
   const m = p.m !== undefined ? p.m : 1;
   const g = 10;
-  
   const eTotal = m * g * h;
+
   return `<svg width="700" height="500" viewBox="0 0 700 500" xmlns="http://www.w3.org/2000/svg">
     <defs>
       <linearGradient id="energyBg" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -319,9 +323,9 @@ export function generateEnergyGraphSVG(params?: Record<string, number>): string 
     <text x="490" y="165" font-size="11" fill="#ef4444" font-weight="600">En h = ${h}m:</text>
     <text x="495" y="183" font-size="10" fill="#ef4444" font-weight="bold">E_p = ${eTotal.toFixed(0)} J</text>
     <text x="495" y="200" font-size="10" fill="#0ea5e9">E_c = 0 J (v=0)</text>
-    <text x="490" y="225" font-size="11" fill="#334155" font-weight="600">En h = ${(h/2).toFixed(0)}m:</text>
-    <text x="495" y="243" font-size="10" fill="#ef4444" font-weight="500">E_p = ${(eTotal/2).toFixed(0)} J</text>
-    <text x="495" y="260" font-size="10" fill="#0ea5e9" font-weight="bold">E_c = ${(eTotal/2).toFixed(0)} J ✓</text>
+    <text x="490" y="225" font-size="11" fill="#334155" font-weight="600">En h = ${(h / 2).toFixed(0)}m:</text>
+    <text x="495" y="243" font-size="10" fill="#ef4444" font-weight="500">E_p = ${(eTotal / 2).toFixed(0)} J</text>
+    <text x="495" y="260" font-size="10" fill="#0ea5e9" font-weight="bold">E_c = ${(eTotal / 2).toFixed(0)} J ✓</text>
   </svg>`;
 }
 
@@ -330,7 +334,7 @@ export function generateOhmLawDiagramSVG(params?: Record<string, number>): strin
   const V = p.V !== undefined ? p.V : 12;
   const R = p.R !== undefined ? p.R : 4;
   const I = V / R;
-  
+
   return `<svg width="700" height="500" viewBox="0 0 700 500" xmlns="http://www.w3.org/2000/svg">
     <defs><filter id="shadow"><feDropShadow dx="2" dy="2" stdDeviation="3" flood-opacity="0.3"/></filter></defs>
     <text x="350" y="35" text-anchor="middle" font-size="24" font-weight="bold" fill="#1e293b">Ley de Ohm: V = I × R</text>
@@ -366,7 +370,7 @@ export function generateWaveVisualizationSVG(params?: Record<string, number>): s
   const v = p.v !== undefined ? p.v : 340;
   const lambda = v / f;
   const T = 1 / f;
-  
+
   return `<svg width="700" height="500" viewBox="0 0 700 500" xmlns="http://www.w3.org/2000/svg">
     <defs><filter id="shadow"><feDropShadow dx="2" dy="2" stdDeviation="3" flood-opacity="0.3"/></filter></defs>
     <text x="350" y="35" text-anchor="middle" font-size="24" font-weight="bold" fill="#1e293b">Onda: f=${f} Hz, λ=${lambda.toFixed(1)} m</text>
@@ -397,9 +401,7 @@ export function generateWaveVisualizationSVG(params?: Record<string, number>): s
 export function getVisualizationForTopic(topic: string, userMessage: string = ''): string | null {
   const lowerTopic = topic.toLowerCase();
   const params = extractNumericValues(userMessage);
-  
-  console.log('Extracted parameters:', params);
-  
+
   if (lowerTopic.includes('mechanic') || lowerTopic.includes('movimiento') || lowerTopic.includes('velocidad')) {
     return generateVelocityGraphSVG(params);
   }
@@ -412,7 +414,6 @@ export function getVisualizationForTopic(topic: string, userMessage: string = ''
   if (lowerTopic.includes('wave') || lowerTopic.includes('onda') || lowerTopic.includes('frecuencia') || lowerTopic.includes('amplitud')) {
     return generateWaveVisualizationSVG(params);
   }
-  
+
   return null;
 }
-
