@@ -216,6 +216,10 @@ export function detectVisualizationRequest(message: string): boolean {
     'diagrama','diagramas','visualizacion','visualizaciones','dibujar','dibuja',
     'mostrar','muestra','ilustrar','ilustra','esquema','esquemas',
     'chart','charts','graph','graphs','plot','animation','visual','diagram',
+    // Palabras específicas de datos
+    'datos', 'data', 'ejemplo', 'example', 'gráfica', 'tabla',
+    // Conceptos de física con "vs" o "en función"
+    'vs', 'versus', 'versus', 'función', 'funcion',
   ];
   return keywords.some(kw => normalizedMessage.includes(kw));
 }
@@ -258,6 +262,75 @@ export function extractNumericValues(message: string): Record<string, number> {
   const massMatch = normalizedMsg.match(/(?:m|masa)\s*(?:=|de|:)?\s*([0-9.]+)\s*(?:kg)?/i);
   if (massMatch) values.m = parseFloat(massMatch[1]);
 
+  return values;
+}
+
+// Nueva función para extraer valores del historial completo de conversación
+export function extractNumericValuesFromContext(allMessages: string): Record<string, number> {
+  // Buscar TODOS los números con unidades en el historial
+  const values: Record<string, number> = {};
+  const normalize = (str: string) =>
+    str.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  
+  const normalizedContext = normalize(allMessages);
+  
+  // Buscar masa (m, masa)
+  const massMatches = normalizedContext.match(/(?:m|masa)\s*(?:=|de|:)?\s*([0-9.]+)\s*(?:kg)?/g);
+  if (massMatches) {
+    const lastMass = massMatches[massMatches.length - 1];
+    const massNum = lastMass.match(/([0-9.]+)/);
+    if (massNum) values.m = parseFloat(massNum[1]);
+  }
+  
+  // Buscar velocidad (v, velocidad)
+  const velMatches = normalizedContext.match(/(?:v|velocidad)\s*(?:=|de|:)?\s*([0-9.]+)\s*(?:m\/s)?/g);
+  if (velMatches) {
+    const lastVel = velMatches[velMatches.length - 1];
+    const velNum = lastVel.match(/([0-9.]+)/);
+    if (velNum) values.v = parseFloat(velNum[1]);
+  }
+  
+  // Buscar aceleración
+  const accelMatches = normalizedContext.match(/(?:a|aceleracio?n)\s*(?:=|de|:)?\s*([0-9.]+)\s*(?:m\/s[²2])?/g);
+  if (accelMatches) {
+    const lastAccel = accelMatches[accelMatches.length - 1];
+    const accelNum = lastAccel.match(/([0-9.]+)/);
+    if (accelNum) values.a = parseFloat(accelNum[1]);
+  }
+  
+  // Buscar altura/distancia
+  const heightMatches = normalizedContext.match(/(?:h|altura|distancia)\s*(?:=|de|:)?\s*([0-9.]+)\s*(?:m)?/g);
+  if (heightMatches) {
+    const lastHeight = heightMatches[heightMatches.length - 1];
+    const heightNum = lastHeight.match(/([0-9.]+)/);
+    if (heightNum) values.h = parseFloat(heightNum[1]);
+  }
+  
+  // Buscar tiempo
+  const timeMatches = normalizedContext.match(/(?:t|tiempo)\s*(?:=|de|:)?\s*([0-9.]+)\s*(?:s(?:egundo)?)?/g);
+  if (timeMatches) {
+    const lastTime = timeMatches[timeMatches.length - 1];
+    const timeNum = lastTime.match(/([0-9.]+)/);
+    if (timeNum) values.t = parseFloat(timeNum[1]);
+  }
+  
+  // Buscar resistencia
+  const resistMatches = normalizedContext.match(/(?:r|resistencia)\s*(?:=|de|:)?\s*([0-9.]+)\s*(?:ohmio?s?|ω)?/g);
+  if (resistMatches) {
+    const lastResist = resistMatches[resistMatches.length - 1];
+    const resistNum = lastResist.match(/([0-9.]+)/);
+    if (resistNum) values.R = parseFloat(resistNum[1]);
+  }
+  
+  // Buscar voltaje
+  const voltMatches = normalizedContext.match(/(?:voltaje|voltios?|v)\s*(?:=|de|:)?\s*([0-9.]+)\s*(?:v|voltios?)?/g);
+  if (voltMatches) {
+    const lastVolt = voltMatches[voltMatches.length - 1];
+    const voltNum = lastVolt.match(/([0-9.]+)/);
+    if (voltNum) values.V = parseFloat(voltNum[1]);
+  }
+  
+  console.log('📌 Valores extraídos del contexto:', values);
   return values;
 }
 
@@ -428,10 +501,35 @@ export function generateWaveVisualizationSVG(params?: Record<string, number>): s
 
 import * as Physics from '@/utils/physics';
 
-export function getVisualizationForTopic(topic: string, userMessage: string = ''): string | null {
-  const lowerTopic = topic.toLowerCase();
-  const params = extractNumericValues(userMessage);
-  const hasGraphicKeyword = /(grafica|gráfica|ejemplo|muestra|dame|show|plot|chart)/i.test(userMessage);
+export function getVisualizationForTopic(topic: string, userMessage: string = '', fullContext: string = ''): string | null {
+  let lowerTopic = topic.toLowerCase();
+  
+  // Si no hay tópico, intentar inferirlo del mensaje
+  if (!lowerTopic || lowerTopic === 'null' || lowerTopic === '') {
+    const msg = userMessage.toLowerCase();
+    if (msg.includes('energía') || msg.includes('energia') || msg.includes('cinética') || msg.includes('cinetica') || msg.includes('potencial')) {
+      lowerTopic = 'energy';
+    } else if (msg.includes('velocidad') || msg.includes('aceleración') || msg.includes('aceleracion') || msg.includes('movimiento')) {
+      lowerTopic = 'mechanics';
+    } else if (msg.includes('ohm') || msg.includes('corriente') || msg.includes('voltaje') || msg.includes('resistencia')) {
+      lowerTopic = 'electricity';
+    } else if (msg.includes('onda') || msg.includes('frecuencia') || msg.includes('amplitud')) {
+      lowerTopic = 'waves';
+    }
+  }
+
+  // PRIORIDAD 1: Extraer parámetros del mensaje actual
+  let params = extractNumericValues(userMessage);
+  
+  // PRIORIDAD 2: Si pide "este ejemplo" o "la gráfica" sin números, extraer del contexto anterior
+  if ((!params.m && !params.v && !params.a && !params.t && !params.h && !params.R && !params.V && !params.f) && 
+      (userMessage.toLowerCase().includes('ejemplo') || userMessage.toLowerCase().includes('gráfica') || userMessage.toLowerCase().includes('grafica'))) {
+    console.log('🔍 Buscando parámetros en contexto anterior...');
+    params = extractNumericValuesFromContext(fullContext);
+    console.log('📊 Parámetros extraídos del contexto:', params);
+  }
+  
+  const hasGraphicKeyword = /(grafica|gráfica|ejemplo|muestra|dame|show|plot|chart|datos|data|vs|versus|función|funcion)/i.test(userMessage);
   
   // MECÁNICA
   if (lowerTopic.includes('mechanic') || lowerTopic.includes('movimiento') || lowerTopic.includes('velocidad') || lowerTopic.includes('aceleracion') || lowerTopic.includes('aceleración')) {
@@ -527,6 +625,25 @@ export function getVisualizationForTopic(topic: string, userMessage: string = ''
         color: '#f43f5e',
       });
     }
+    
+    // FALLBACK para ENERGÍA: Si hay masa y velocidad (extraída del contexto), generar cinética
+    if (hasGraphicKeyword && params.m !== undefined && params.v !== undefined) {
+      console.log('⚡ Fallback: Generando gráfica de energía cinética con parámetros del contexto');
+      const m = params.m;
+      const vMax = params.v * 2; // Usar 2x la velocidad como máximo para mostrar rango
+      const velocities = Array.from({ length: 7 }, (_, i) => +(i * vMax / 6).toFixed(2));
+      const energies = velocities.map(v => 0.5 * m * v * v);
+      return generateLineChartJSON({
+        title: `Energia Cinetica vs Velocidad (m=${m} kg)`,
+        xLabel: 'Velocidad (m/s)',
+        yLabel: 'Energia Cinetica (J)',
+        labels: velocities.map(String),
+        data: energies,
+        datasetLabel: 'Energia Cinetica (J)',
+        color: '#6366f1',
+      });
+    }
+    
     // Si no coincide nada, no generar gráfica
     return null;
   }

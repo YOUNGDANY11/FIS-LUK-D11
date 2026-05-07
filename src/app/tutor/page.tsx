@@ -276,11 +276,28 @@ export default function TutorPage() {
                   <p className="text-sm whitespace-pre-wrap">{message.content}</p>
                 </div>
               </div>
-              {(message.visualization || message.chartData) && (
-                <div className="flex justify-start mt-4">
-                  <Visualization svgCode={message.visualization} chartData={message.chartData} />
-                </div>
-              )}
+              {(() => {
+                // SOLO mostrar si hay datos reales de la API
+                if (message.chartData) {
+                  console.log('Mostrando chartData:', message.chartData);
+                  return (
+                    <div className="flex justify-start mt-4 w-full">
+                      <Visualization chartData={message.chartData} title={message.chartData.title} />
+                    </div>
+                  );
+                }
+
+                if (message.visualization) {
+                  console.log('Mostrando visualization SVG');
+                  return (
+                    <div className="flex justify-start mt-4 w-full">
+                      <Visualization svgCode={message.visualization} />
+                    </div>
+                  );
+                }
+
+                return null;
+              })()}
             </div>
           ))}
 
